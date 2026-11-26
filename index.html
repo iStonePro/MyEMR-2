@@ -1956,7 +1956,7 @@ body.modal-open {
       </div>
 
       <div class="auth-footnote">
-        提示：忘记密码可在浏览器中清除本网站数据后重新设置。
+        提示：首次登录密码为 1189。忘记自设密码时，清除本机浏览器数据后可恢复使用默认密码。
       </div>
     </div>
   </div>
@@ -3310,7 +3310,7 @@ function __authShow(section){
   const change = document.getElementById('authChangeSection');
 
   const toSetup = document.getElementById('authToSetupBtn');
-  if (toSetup) toSetup.style.display = __authIsPasswordSet() ? 'none' : 'block';
+  if (toSetup) toSetup.style.display = 'none';
 
   if (section === 'setup') setup.style.display = 'block';
   else if (section === 'change') change.style.display = 'block';
@@ -3336,7 +3336,8 @@ async function __authSetPassword(pwd){
 }
 async function __authVerify(pwd){
   const rec = __authGetRecord();
-  if (!rec || !rec.salt || !rec.hash) return false;
+  if (!rec) return pwd === '1189';
+  if (!rec.salt || !rec.hash) return false;
   const hash = await __pbkdf2(pwd, rec.salt, rec.iter || 210000);
   return hash === rec.hash;
 }
@@ -3350,9 +3351,10 @@ function __authEnsureInit(){
   if (typeof __appInitDeferred === 'function') __appInitDeferred();
 }
 function authBoot(){
-  // If not set, show setup
+  // New local installs use the built-in default password and never open the setup flow.
   if (!__authIsPasswordSet()){
-    __authShow('setup');
+    try { sessionStorage.removeItem(__AUTH_SESSION); } catch(e){}
+    __authShow('login');
     return;
   }
   // If session unlocked, init directly
@@ -3642,6 +3644,8 @@ function __bindAuthUIOnce(){
       if (!window.crypto?.subtle) { showErr(loginErr, '当前环境不支持安全密码校验（需要 HTTPS）。'); return; }
       const ok = await __authVerify(pwd);
       if (!ok){ showErr(loginErr, '密码错误。'); return; }
+      // Store the default in the existing salted hash format after its first successful use.
+      if (!__authGetRecord()) await __authSetPassword('1189');
       try { sessionStorage.setItem(__AUTH_SESSION, '1'); } catch(e){}
       __authHide();
       if (typeof __autoLockReset === 'function') __autoLockReset();
