@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>MyEMR V20</title>
+  <title>MyEMR V21</title>
 
   <style>
     :root {
@@ -659,7 +659,7 @@ body.modal-open {
     }
     .rte-editor:focus { box-shadow: 0 0 0 3px rgba(16,163,127,0.10); }
 
-    /* ===== RTE 字号统一：编辑窗口与新增模板一致（V20） ===== */
+    /* ===== RTE 字号统一：编辑窗口与新增模板一致（V21） ===== */
     :root{ --tpl-editor-font-size: var(--tpl-card-font-size); }
     #inputContentEditor{
       font-size: var(--tpl-editor-font-size) !important;
@@ -1479,6 +1479,18 @@ body.modal-open {
   background: #f3f4f6;
   border-color: #d1d5db;
 }
+#settingsModal .settings-actions .action-btn.preset-update{
+  border-color: rgba(16,163,127,.35);
+  background: rgba(16,163,127,.10);
+  color: #0d8a6a;
+}
+#settingsModal .settings-actions .action-btn.preset-update:hover{
+  border-color: rgba(16,163,127,.5);
+  background: rgba(16,163,127,.16);
+}
+#settingsModal .settings-actions .action-btn.preset-update .ico{
+  color: #0d8a6a;
+}
 
 /* Settings: danger action button (e.g., reset) */
 #settingsModal .settings-actions .action-btn.danger{
@@ -1553,6 +1565,11 @@ body.modal-open {
 
 @media (max-width: 740px){
   .settings-actions .action-btn{ flex: 1 1 calc(50% - 10px); }
+  #settingsModal .settings-actions .action-btn.preset-update{
+    flex: 1 1 100%;
+    min-height: 48px;
+    touch-action: manipulation;
+  }
 }
 
 /* ---- Dialog modal (alert/confirm) ---- */
@@ -1783,7 +1800,7 @@ body.modal-open {
     }
 
 /* =========================
-   分类管理：两行布局（名称+数量微标；第二行操作/更多菜单）（V20）
+   分类管理：两行布局（名称+数量微标；第二行操作/更多菜单）（V21）
    - 第一行：名称 + 数量微标（微标尽量靠右，给名称让位）
    - 第二行：操作按钮；“更多”展开菜单显示在第二行，支持横向滑动
    ========================= */
@@ -1916,7 +1933,7 @@ body.modal-open {
     <div class="auth-card" onclick="event.stopPropagation()">
       <div class="auth-head">
         <div class="auth-brand">MyEMR</div>
-        <div class="auth-ver">V20</div>
+        <div class="auth-ver">V21</div>
       </div>
 
       <div class="auth-section" id="authLoginSection" style="display:none">
@@ -2363,12 +2380,16 @@ body.modal-open {
             <span class="ico" id="icoSetPreset"></span>
             <span>导入预设</span>
           </button>
+          <button class="action-btn preset-update" type="button" onclick="saveCurrentAsPreset()">
+            <span class="ico" id="icoSetSavePreset"></span>
+            <span>更新预设</span>
+          </button>
 <button class="action-btn danger" type="button" onclick="confirmResetAppData()">
             <span class="ico" id="icoSetReset"></span>
             <span>恢复初始化</span>
           </button>
         </div>
-        <div class="hint" style="margin-top:8px;">导入时可选择“增加”或“覆盖”。“恢复初始化”中可选择仅删除模板，或删除全部数据并恢复到初始状态。</div>
+        <div class="hint" style="margin-top:8px;">更新预设会生成一份已集成当前分类、模板和字段元素的系统 HTML 文件。下载后请用新文件替换原系统文件；备份导出可用于转移数据。“恢复初始化”中可选择仅删除模板，或删除全部数据并恢复到初始状态。</div>
       </div>
 
       <div class="settings-section">
@@ -2386,7 +2407,7 @@ body.modal-open {
 <div class="settings-section-title">关于</div>
         <div class="about-line">
           <span class="ico" id="icoSetInfo"></span>
-          <span id="aboutVersion">MyEMR V20</span>
+          <span id="aboutVersion">MyEMR V21</span>
         </div>
       </div>
 
@@ -2521,7 +2542,7 @@ const ICONS = (() => {
     eye: s(`<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`),
     lock: s(`<rect x="6" y="11" width="12" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>`),
     unlock: s(`<rect x="6" y="11" width="12" height="10" rx="2"/><path d="M10 11V8a4 4 0 0 1 7-2"/>`),
-    home: s(`<path d="M3 11l9-8 9 8"/><path d="M5 10v11h14V20"/><path d="M10 21v-6h4v6"/>`),
+    home: s(`<path d="M3 11l9-8 9 8"/><path d="M5 10v11h14V21"/><path d="M10 21v-6h4v6"/>`),
     hospital: s(`<path d="M5 22V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M9 10h6"/><path d="M12 7v6"/><path d="M7 22v-6h10v6"/>`),
     ambulance: s(`<path d="M3 16V8h10v8"/><path d="M13 12h5l3 3v1"/><path d="M5 16a2 2 0 1 0 4 0"/><path d="M15 16a2 2 0 1 0 4 0"/><path d="M16 10h2"/><path d="M9 10h.01"/><path d="M7 11h4"/><path d="M9 9v4"/>`),
     bed: s(`<path d="M4 12V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v5"/><path d="M4 12h16v6"/><path d="M4 18v3"/><path d="M20 18v3"/><path d="M16 12V9h4a2 2 0 0 1 2 2v1"/>`),
@@ -2550,7 +2571,7 @@ const ICONS = (() => {
     handover: s(`<path d="M7 7h10"/><path d="M17 7l-2-2"/><path d="M17 7l-2 2"/><path d="M17 17H7"/><path d="M7 17l2-2"/><path d="M7 17l2 2"/>`),
     rounds: s(`<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 21c1.2-4 4-6 5-6"/><path d="M21 21c-1.2-4-4-6-5-6"/><path d="M9 14c1 .2 2 .5 3 .5s2-.3 3-.5"/>`),
     report: s(`<path d="M6 2h9l3 3v17H6z"/><path d="M15 2v3h3"/><path d="M9 10h6"/><path d="M9 14h6"/><path d="M9 18h4"/>`),
-    barChart: s(`<path d="M4 20V20"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>`),
+    barChart: s(`<path d="M4 20V21"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>`),
     pieChart: s(`<path d="M12 2v10h10"/><path d="M12 12a10 10 0 1 1 0-10"/><path d="M12 12l7 7"/>`),
     fileText: s(`<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 13h8"/><path d="M8 17h6"/>`),
     fileCheck: s(`<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/>`),
@@ -3302,6 +3323,102 @@ function getPresetBackup(){
   try { const s=__decodeB64Utf8(PRESET_BACKUP_B64); if(!s) return null; return JSON.parse(s); } catch(e){ return null; }
 }
 
+let __presetVersionOffset = 0;
+function saveCurrentAsPreset(){
+  try { __loadTokenDefs(); } catch(e) {}
+  const categories = Array.isArray(categoryTree) ? categoryTree : [];
+  const currentTemplates = Array.isArray(templates) ? templates : [];
+  const tokenDefs = Array.isArray(__tokenDefs) ? __tokenDefs : [];
+  const versionText = (document.getElementById('aboutVersion')?.textContent || document.title || '').match(/V(\d+)/i);
+  const sourceVersion = versionText ? Number(versionText[1]) : NaN;
+  const currentVersion = Number.isFinite(sourceVersion) ? sourceVersion + __presetVersionOffset : NaN;
+  if (!Number.isFinite(currentVersion)) {
+    openAlertModal('无法识别当前版本号，请确认系统文件版本信息。', '生成失败');
+    return;
+  }
+  const nextVersion = currentVersion + 1;
+  const message = `将生成一份集成当前数据的系统 HTML 文件：\n当前版本：V${currentVersion} → 生成版本：V${nextVersion}\n分类：${categories.length} 项\n模板：${currentTemplates.length} 项\n字段元素：${tokenDefs.length} 项\n\n确认后文件会下载到设备。请用下载的新文件替换原系统文件，之后这些内容就会成为系统预设。当前文件不会被网页直接改写。`;
+  openConfirmModal(message, {
+    title: '更新预设',
+    okText: '生成并下载',
+    onOk: () => {
+      try {
+        const data = {
+          version: '4.11',
+          timestamp: new Date().toLocaleString(),
+          categories: JSON.parse(JSON.stringify(categories)),
+          templates: JSON.parse(JSON.stringify(currentTemplates)),
+          tokenDefs: JSON.parse(JSON.stringify(tokenDefs))
+        };
+        const bytes = new TextEncoder().encode(JSON.stringify(data));
+        const binaryChunks = [];
+        const chunkSize = 0x2000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const chunk = bytes.subarray(i, i + chunkSize);
+          binaryChunks.push(String.fromCharCode.apply(null, chunk));
+        }
+        const encoded = btoa(binaryChunks.join(''));
+        const doctype = document.doctype ? '<!DOCTYPE ' + document.doctype.name + '>\n' : '<!DOCTYPE html>\n';
+        const rootCopy = document.documentElement.cloneNode(true);
+        rootCopy.classList.remove('modal-open');
+        rootCopy.style.removeProperty('top');
+        const bodyCopy = rootCopy.querySelector('body');
+        if (bodyCopy) {
+          bodyCopy.classList.remove('modal-open');
+          bodyCopy.style.removeProperty('top');
+        }
+        rootCopy.querySelectorAll('.modal').forEach(modal => {
+          modal.style.display = 'none';
+          modal.style.removeProperty('z-index');
+        });
+        const contentCopy = rootCopy.querySelector('.content-area');
+        if (contentCopy) {
+          const prevOverflow = contentCopy.getAttribute('data-prev-overflow-y');
+          const prevTouchAction = contentCopy.getAttribute('data-prev-touch-action');
+          contentCopy.style.overflowY = prevOverflow || '';
+          contentCopy.style.touchAction = prevTouchAction || '';
+          contentCopy.removeAttribute('data-prev-overflow-y');
+          contentCopy.removeAttribute('data-prev-touch-action');
+        }
+        const html = doctype + rootCopy.outerHTML;
+        const presetPattern = /^[ \t]*const PRESET_BACKUP_B64\s*=\s*'[^']*';/m;
+        const sourceParts = html.split(presetPattern);
+        if (sourceParts.length !== 2) throw new Error('预设数据位置不存在');
+        const replaceText = (text, from, to) => text.split(from).join(to);
+        const bumpVersionText = (part) => replaceText(
+          replaceText(
+            replaceText(
+              replaceText(part, `MyEMR V${sourceVersion}`, `MyEMR V${nextVersion}`),
+              `EMR_V${sourceVersion}_`, `EMR_V${nextVersion}_`
+            ),
+            `class="auth-ver">V${sourceVersion}</div>`, `class="auth-ver">V${nextVersion}</div>`
+          ),
+          `(V${sourceVersion})`, `(V${nextVersion})`
+        );
+        const presetDeclaration = `const PRESET_BACKUP_B64 = '${encoded}';`;
+        const updatedHtml = bumpVersionText(sourceParts[0]) + presetDeclaration + bumpVersionText(sourceParts[1]);
+        const blob = new Blob([updatedHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        a.href = url;
+        a.download = `MyEMR_V${nextVersion}_preset_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        __presetVersionOffset += 1;
+        closeDialogModal();
+        openAlertModal(`V${nextVersion} 集成版系统文件已生成并开始下载。请用下载的新文件替换原系统文件；下次打开新文件时，预设内容就会集成在系统中。`, '系统文件已生成');
+      } catch(e) {
+        closeDialogModal();
+        openAlertModal('无法生成集成版系统文件，请重试。', '生成失败');
+      }
+    }
+  });
+}
+
 
 let currentFilter = { type: 'ALL', value: '', mainCat: '', subCat: '' }; // ALL/MAIN/SUB/THIRD
 
@@ -3529,7 +3646,7 @@ function openSettings(){
   if (!__settings) __loadSettings();
   __applySettings();
   const about = document.getElementById('aboutVersion');
-  if (about) about.textContent = 'MyEMR V20';
+  if (about) about.textContent = 'MyEMR V21';
   openModal('settingsModal');
 }
 
@@ -3881,6 +3998,7 @@ function mountTopIcons() {
   setIcon('icoSetExport', 'download');
   setIcon('icoSetImport', 'upload');
   setIcon('icoSetPreset', 'bookmark');
+  setIcon('icoSetSavePreset', 'save');
   setIcon('icoSetInfo', 'info');
   setIcon('icoSetReset', 'trash');
   setIcon('icoSetClearTemplates', 'trash');
@@ -5191,7 +5309,7 @@ function __defaultTokenDefs(){
   ];
 }
 
-/* ================== 字段元素：分组/筛选（V20） ================== */
+/* ================== 字段元素：分组/筛选（V21） ================== */
 const __TOKEN_GROUP_ORDER = ['通用','体征/定位','感染','囊肿','肿瘤/唾液腺','创伤/骨折','检查/影像','诊断/手术','出院/随访','自定义'];
 let __tokenInsertGroup = '全部';
 let __tokenManagerGroup = '全部';
@@ -5792,7 +5910,7 @@ function clearTokenValue(){
   if (grid) grid.querySelectorAll('.token-opt').forEach(el => el.classList.remove('is-selected'));
 }
 
-/* ================== 字段值：自动补单位（V20） ================== */
+/* ================== 字段值：自动补单位（V21） ================== */
 function __extractUnitFromName(name){
   const s = String(name ?? '').trim();
   const m = s.match(/(?:\(|（)\s*([^)）]{1,20})\s*(?:\)|）)\s*$/);
@@ -7049,7 +7167,7 @@ function deleteTemplate() {
 
 
 /* =========================
-   RTE：字号同步（V20）
+   RTE：字号同步（V21）
    - 目标：编辑窗口中的富文本字号与“新增模板”一致
    ========================= */
 let __tplEditorBaseFontSize = null;
@@ -8303,7 +8421,7 @@ function exportJsonBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `EMR_V20_${getExportStamp()}.json`;
+  a.download = `EMR_V21_${getExportStamp()}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -8324,7 +8442,7 @@ function exportWordBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `EMR_V20_${getExportStamp()}.doc`;
+  a.download = `EMR_V21_${getExportStamp()}.doc`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -8370,7 +8488,7 @@ function normalizeWordContentHtml(html) {
 }
 
 function buildWordBackupHtml(data) {
-  const versionLabel = 'MyEMR V20';
+  const versionLabel = 'MyEMR V21';
   const ts = data.timestamp || '';
   const cats = Array.isArray(data.categories) ? data.categories : [];
   const tpls = Array.isArray(data.templates) ? data.templates : [];
@@ -8482,7 +8600,7 @@ function buildWordBackupHtml(data) {
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8" />
-<title>MyEMR V20</title>
+<title>MyEMR V21</title>
 <style>
   @page { margin: 24mm 18mm; }
   body { font-family: "Microsoft YaHei", "PingFang SC", "SimSun", Arial; font-size: 11pt; line-height: 1.6; color: #111; }
