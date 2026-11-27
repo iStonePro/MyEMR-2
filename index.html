@@ -821,6 +821,15 @@ body.modal-open {
     }
     .manage-item:hover { background: #f3f4f6; }
     .manage-item.active { background: rgba(2,132,199,0.10); border-color: rgba(2,132,199,0.16); color: #0369a1; }
+    .manage-item.recently-moved { background: rgba(16,163,127,.14); border-color: rgba(16,163,127,.42); box-shadow: 0 0 0 2px rgba(16,163,127,.10); }
+    .category-drag-handle { display:inline-flex; align-items:center; justify-content:center; flex:0 0 28px; width:28px; height:34px; margin-left:-4px; border-radius:8px; color:#64748b; cursor:grab; touch-action:none; user-select:none; }
+    .category-drag-handle:hover { background:rgba(16,163,127,.10); color:#0d8a6a; }
+    .category-drag-handle:active { cursor:grabbing; }
+    .category-drag-handle .ico svg { width:16px; height:16px; }
+    .category-drag-source { opacity:.28; }
+    .category-drag-placeholder { box-sizing:border-box; border:1px dashed rgba(16,163,127,.65); border-radius:12px; background:rgba(16,163,127,.08); margin:2px 0; pointer-events:none; }
+    .category-drag-ghost { position:fixed !important; z-index:100000 !important; pointer-events:none !important; opacity:.96; background:#fff !important; border-color:rgba(16,163,127,.45) !important; box-shadow:0 14px 36px rgba(15,23,42,.22) !important; }
+    html.category-reorder-active, body.category-reorder-active { user-select:none !important; cursor:grabbing !important; }
 
     .manage-item-left { display:flex; align-items:center; gap:8px; min-width:0; }
     .manage-item-left span.name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
@@ -970,6 +979,8 @@ body.modal-open {
       .manage-header { flex:0 0 auto; }
       .manage-list { min-height:0; padding:7px; }
       .manage-item { padding:9px 8px; }
+      .category-drag-handle { flex-basis:34px; width:34px; height:44px; margin-left:-5px; }
+      .category-drag-handle .ico svg { width:18px; height:18px; }
       .item-controls-row { gap:8px; scroll-snap-type:x proximity; }
       #categoryModal .manage-list .more-menu-item { width:44px; height:44px; min-width:44px; padding:9px; touch-action:manipulation; scroll-snap-align:start; }
       #categoryModal .manage-list .more-menu-item .ico svg { width:20px; height:20px; }
@@ -3396,7 +3407,12 @@ function saveCurrentAsPreset(){
           `(V${sourceVersion})`, `(V${nextVersion})`
         );
         const presetDeclaration = `const PRESET_BACKUP_B64 = '${encoded}';`;
-        const updatedHtml = bumpVersionText(sourceParts[0]) + presetDeclaration + bumpVersionText(sourceParts[1]);
+        const versionedHtml = bumpVersionText(sourceParts[0]) + presetDeclaration + bumpVersionText(sourceParts[1]);
+        const defaultCategoriesPattern = /^[ \t]*const DEFAULT_CATEGORIES\s*=\s*\[[\s\S]*?^\];/m;
+        const categoryParts = versionedHtml.split(defaultCategoriesPattern);
+        if (categoryParts.length !== 2) throw new Error('默认分类位置不存在');
+        const embeddedCategories = `const DEFAULT_CATEGORIES = ${JSON.stringify(categories, null, 2)};`;
+        const updatedHtml = categoryParts[0] + embeddedCategories + categoryParts[1];
         const blob = new Blob([updatedHtml], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -7505,7 +7521,145 @@ ${sampleTitles}`;
 /* =========================
    19) 分类管理（重命名/排序/删除/选图标/二级选图标）
    ========================= */
+let __categoryReorderBound = false;
+let __categoryDragState = null;
+function bindCategoryReorderPointerOnce(){
+  if(__categoryReorderBound) return;
+  __categoryReorderBound=true;
+  const modal=document.getElementById('categoryModal');
+  if(!modal) return;
+
+  modal.addEventListener('pointerdown',e=>{
+    const handle=e.target.closest('.category-drag-handle');
+    if(!handle) return;
+    const row=handle.closest('.manage-item');
+    const list=row?.parentElement;
+    if(!row||!list?.classList.contains('manage-list')) return;
+    if(e.pointerType==='mouse'&&e.button!==0) return;
+    let level,index,arr;
+    if(row.dataset.mainIndex!==undefined){level='main';index=Number(row.dataset.mainIndex);arr=categoryTree;}
+    else if(row.dataset.subIndex!==undefined){level='sub';index=Number(row.dataset.subIndex);arr=editingCategoryMain?.subs;}
+    else if(row.dataset.thirdIndex!==undefined){level='third';index=Number(row.dataset.thirdIndex);arr=editingCategorySub?.subs;}
+    if(!Array.isArray(arr)||!arr[index]) return;
+    const rect=row.getBoundingClientRect();
+    __categoryDragState={level,index,item:arr[index],arr,list,row,originalNextSibling:row.nextSibling,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top,width:rect.width,height:rect.height,started:false,frame:0};
+    e.stopPropagation();
+    e.preventDefault();
+  },{passive:false});
+
+  document.addEventListener('pointermove',e=>{
+    const state=__categoryDragState;
+    if(!state||e.pointerId!==state.pointerId) return;
+    state.x=e.clientX; state.y=e.clientY;
+    if(!state.started){
+      if(Math.hypot(state.x-state.startX,state.y-state.startY)<7) return;
+      beginCategoryPointerDrag(state);
+    }
+    e.preventDefault();
+    updateCategoryPointerDrag(state);
+  },{passive:false});
+
+  document.addEventListener('pointerup',e=>finishCategoryPointerDrag(e,false));
+  document.addEventListener('pointercancel',e=>finishCategoryPointerDrag(e,true));
+  window.addEventListener('blur',()=>finishCategoryPointerDrag(null,true));
+}
+
+function beginCategoryPointerDrag(state){
+  const rect=state.row.getBoundingClientRect();
+  const ghost=state.row.cloneNode(true);
+  ghost.classList.add('category-drag-ghost');
+  ghost.style.left=`${rect.left}px`; ghost.style.top=`${rect.top}px`;
+  ghost.style.width=`${rect.width}px`; ghost.style.height=`${rect.height}px`;
+  const placeholder=document.createElement('div');
+  placeholder.className='category-drag-placeholder';
+  placeholder.style.height=`${rect.height}px`;
+  state.row.parentNode.insertBefore(placeholder,state.row);
+  state.row.remove();
+  document.body.appendChild(ghost);
+  document.documentElement.classList.add('category-reorder-active');
+  document.body.classList.add('category-reorder-active');
+  state.ghost=ghost; state.placeholder=placeholder; state.started=true;
+  state.frame=requestAnimationFrame(()=>categoryPointerAutoScroll(state));
+}
+
+function updateCategoryPointerDrag(state){
+  if(!state.started||!state.ghost||!state.placeholder?.parentNode) return;
+  state.ghost.style.left=`${state.x-state.offsetX}px`;
+  state.ghost.style.top=`${state.y-state.offsetY}px`;
+  const target=document.elementFromPoint(state.x,state.y)?.closest('.manage-item');
+  if(target&&target.parentElement===state.list){
+    const rect=target.getBoundingClientRect();
+    const before=state.y<rect.top+rect.height/2;
+    const reference=before?target:target.nextSibling;
+    if(reference!==state.placeholder) state.list.insertBefore(state.placeholder,reference);
+  } else {
+    const rect=state.list.getBoundingClientRect();
+    const rows=Array.from(state.list.children).filter(el=>el.classList?.contains('manage-item'));
+    if(state.y<=rect.top+8&&rows.length&&state.placeholder!==rows[0]) state.list.insertBefore(state.placeholder,rows[0]);
+    else if(state.y>=rect.bottom-8) state.list.appendChild(state.placeholder);
+  }
+}
+
+function categoryPointerAutoScroll(state){
+  if(__categoryDragState!==state||!state.started) return;
+  const rect=state.list.getBoundingClientRect();
+  const edge=48;
+  let speed=0;
+  if(state.y>=rect.top&&state.y<rect.top+edge) speed=-Math.max(2,Math.ceil((rect.top+edge-state.y)/4));
+  else if(state.y<=rect.bottom&&state.y>rect.bottom-edge) speed=Math.max(2,Math.ceil((state.y-(rect.bottom-edge))/4));
+  if(speed){
+    state.list.scrollTop+=Math.max(-16,Math.min(16,speed));
+    updateCategoryPointerDrag(state);
+  }
+  state.frame=requestAnimationFrame(()=>categoryPointerAutoScroll(state));
+}
+
+function finishCategoryPointerDrag(event,cancelled){
+  const state=__categoryDragState;
+  if(!state||event&&event.pointerId!==undefined&&event.pointerId!==state.pointerId) return;
+  __categoryDragState=null;
+  if(state.frame) cancelAnimationFrame(state.frame);
+  state.ghost?.remove();
+  document.documentElement.classList.remove('category-reorder-active');
+  document.body.classList.remove('category-reorder-active');
+  if(!state.started) return;
+
+  let targetIndex=state.index;
+  if(!cancelled&&state.placeholder?.parentNode===state.list){
+    targetIndex=Array.from(state.list.children).slice(0,Array.from(state.list.children).indexOf(state.placeholder)).filter(el=>el.classList?.contains('manage-item')).length;
+  }
+  const currentIndex=state.arr.indexOf(state.item);
+  const changed=!cancelled&&currentIndex>=0&&targetIndex!==currentIndex;
+  if(changed){
+    state.placeholder?.remove();
+    if(state.level==='main') autoBackup('move_main_category');
+    else if(state.level==='sub') autoBackup('move_sub_category');
+    else autoBackup('move_third_category');
+    const selectedThird=state.level==='third'?state.arr[editingCategoryThirdIndex]:null;
+    state.arr.splice(currentIndex,1);
+    targetIndex=Math.max(0,Math.min(targetIndex,state.arr.length));
+    state.arr.splice(targetIndex,0,state.item);
+    if(state.level==='third'&&selectedThird!==null&&selectedThird!==undefined) editingCategoryThirdIndex=state.arr.indexOf(selectedThird);
+    saveCategories();
+    if(state.level==='main'){
+      renderManageMainList(); renderSidebar();
+    } else if(state.level==='sub'){
+      renderManageSubList(editingCategoryMain); renderSidebar();
+    } else renderManageThirdList(editingCategorySub);
+    const listId=state.level==='main'?'manageMainList':state.level==='sub'?'manageSubList':'manageThirdList';
+    const dataKey=state.level==='main'?'main':state.level==='sub'?'sub':'third';
+    scrollManageCategoryItemIntoView(listId,`[data-${dataKey}-index="${targetIndex}"]`,{highlight:true});
+  } else {
+    if(state.placeholder?.parentNode===state.list) {
+      const restoreBefore=state.originalNextSibling?.parentNode===state.list?state.originalNextSibling:state.placeholder;
+      state.list.insertBefore(state.row,restoreBefore);
+      state.placeholder.remove();
+    }
+  }
+}
+
 function openCategoryManager() {
+  bindCategoryReorderPointerOnce();
   openModal('categoryModal');
   editingCategoryMain = null;
   editingCategorySub = null;
@@ -7533,7 +7687,7 @@ function setMobileCategoryStep(step) {
   });
 }
 
-function scrollManageCategoryItemIntoView(listId, itemSelector) {
+function scrollManageCategoryItemIntoView(listId, itemSelector, options={}) {
   requestAnimationFrame(()=>{
     const list=document.getElementById(listId);
     const item=list?.querySelector(itemSelector);
@@ -7545,6 +7699,13 @@ function scrollManageCategoryItemIntoView(listId, itemSelector) {
     if(itemRect.top<listRect.top+margin) delta=itemRect.top-(listRect.top+margin);
     else if(itemRect.bottom>listRect.bottom-margin) delta=itemRect.bottom-(listRect.bottom-margin);
     if(delta) list.scrollBy({top:delta,behavior:'smooth'});
+    if(options.keepMoreMenuOpen && window.matchMedia('(max-width: 560px)').matches) {
+      item.classList.add('show-more-menu');
+    }
+    if(options.highlight) {
+      item.classList.add('recently-moved');
+      setTimeout(()=>item.classList.remove('recently-moved'),1100);
+    }
   });
 }
 
@@ -7570,6 +7731,7 @@ function renderManageMainList() {
     };
 
     item.innerHTML = `      <div class="manage-item-left">
+        <span class="category-drag-handle" title="按住拖动排序" aria-label="按住拖动排序" onclick="event.stopPropagation()"><span class="ico">${ICONS.svg('menu')}</span></span>
         <span class="ico">${ICONS.svg(c.iconKey || 'folder')}</span>
         <span class="name cat-name" title="双击编辑名称" ondblclick="event.stopPropagation(); startInlineRenameMain(${index});">${escapeHtml(c.name)}</span>
         <span class="count-badge sm ${((counts.byMain[c.name] || 0) === 0) ? 'zero' : ''}" title="模板数量">${counts.byMain[c.name] || 0}</span>
@@ -7654,6 +7816,7 @@ function renderManageSubList(catObj) {
 
     item.innerHTML = `
       <div class="manage-item-left">
+        <span class="category-drag-handle" title="按住拖动排序" aria-label="按住拖动排序" onclick="event.stopPropagation()"><span class="ico">${ICONS.svg('menu')}</span></span>
         <span class="ico">${ICONS.svg(iconKey)}</span>
         <span class="name cat-name" title="双击编辑名称" ondblclick="event.preventDefault(); event.stopPropagation(); startInlineRenameSub(${index});">${escapeHtml(subName)}</span>
         <span class="count-badge sm ${((counts.bySub[catObj.name + '||' + subName] || 0) === 0) ? 'zero' : ''}" title="模板数量">${counts.bySub[catObj.name + '||' + subName] || 0}</span>
@@ -7714,7 +7877,7 @@ function renderManageThirdList(subObj) {
       row.classList.add('active');
     };
     const count=counts.byThird[editingCategoryMain.name+'||'+subObj.name+'||'+name]||0;
-    row.innerHTML=`<div class="manage-item-left"><span class="ico">${ICONS.svg(third?.iconKey || guessSubIcon(name))}</span><span class="name cat-name" title="双击重命名">${escapeHtml(name)}</span><span class="count-badge sm ${count?'':'zero'}">${count}</span></div><div class="item-controls"><div class="item-controls-row"><button class="more-menu-item" type="button" title="更换图标" onclick="event.stopPropagation(); openIconPickerForThird(${index})"><span class="ico">${ICONS.svg('palette')}</span><span>更换图标</span></button><button class="more-menu-item" type="button" title="编辑名称" onclick="event.stopPropagation(); renameThirdCat(${index})"><span class="ico">${ICONS.svg('pen')}</span><span>编辑名称</span></button><button class="more-menu-item" type="button" title="上移" onclick="event.stopPropagation(); moveThirdCat(${index},-1)"><span class="ico">${ICONS.svg('chevronUp')}</span><span>上移</span></button><button class="more-menu-item" type="button" title="下移" onclick="event.stopPropagation(); moveThirdCat(${index},1)"><span class="ico">${ICONS.svg('chevronDown')}</span><span>下移</span></button><button class="more-menu-item danger" type="button" title="删除" onclick="event.stopPropagation(); deleteThirdCat(${index})"><span class="ico">${ICONS.svg('trash')}</span><span>删除</span></button></div></div>`;
+    row.innerHTML=`<div class="manage-item-left"><span class="category-drag-handle" title="按住拖动排序" aria-label="按住拖动排序" onclick="event.stopPropagation()"><span class="ico">${ICONS.svg('menu')}</span></span><span class="ico">${ICONS.svg(third?.iconKey || guessSubIcon(name))}</span><span class="name cat-name" title="双击重命名">${escapeHtml(name)}</span><span class="count-badge sm ${count?'':'zero'}">${count}</span></div><div class="item-controls"><div class="item-controls-row"><button class="more-menu-item" type="button" title="更换图标" onclick="event.stopPropagation(); openIconPickerForThird(${index})"><span class="ico">${ICONS.svg('palette')}</span><span>更换图标</span></button><button class="more-menu-item" type="button" title="编辑名称" onclick="event.stopPropagation(); renameThirdCat(${index})"><span class="ico">${ICONS.svg('pen')}</span><span>编辑名称</span></button><button class="more-menu-item" type="button" title="上移" onclick="event.stopPropagation(); moveThirdCat(${index},-1)"><span class="ico">${ICONS.svg('chevronUp')}</span><span>上移</span></button><button class="more-menu-item" type="button" title="下移" onclick="event.stopPropagation(); moveThirdCat(${index},1)"><span class="ico">${ICONS.svg('chevronDown')}</span><span>下移</span></button><button class="more-menu-item danger" type="button" title="删除" onclick="event.stopPropagation(); deleteThirdCat(${index})"><span class="ico">${ICONS.svg('trash')}</span><span>删除</span></button></div></div>`;
     row.querySelector('.cat-name').ondblclick=e=>{e.preventDefault();e.stopPropagation();renameThirdCat(index);};
     list.appendChild(row);
   });
@@ -7734,10 +7897,13 @@ function addThirdCategory() {
 }
 function moveThirdCat(index,direction) {
   const arr=editingCategorySub?.subs; if(!arr || index+direction<0 || index+direction>=arr.length) return;
+  const row=document.querySelector(`#manageThirdList .manage-item[data-third-index="${index}"]`);
+  const keepMoreMenuOpen=!!row?.classList.contains('show-more-menu');
   autoBackup('move_third_category'); [arr[index],arr[index+direction]]=[arr[index+direction],arr[index]];
   if(editingCategoryThirdIndex===index) editingCategoryThirdIndex=index+direction;
   else if(editingCategoryThirdIndex===index+direction) editingCategoryThirdIndex=index;
   saveCategories(); renderManageThirdList(editingCategorySub);
+  scrollManageCategoryItemIntoView('manageThirdList',`[data-third-index="${index+direction}"]`,{highlight:true,keepMoreMenuOpen});
 }
 function renameThirdCat(index) {
   const oldObj=editingCategorySub?.subs?.[index]; if(!oldObj) return;
@@ -7784,6 +7950,8 @@ function moveMainCat(index, direction) {
   if (direction === -1 && index === 0) return;
   if (direction === 1 && index === categoryTree.length - 1) return;
 
+  const row=document.querySelector(`#manageMainList .manage-item[data-main-index="${index}"]`);
+  const keepMoreMenuOpen=!!row?.classList.contains('show-more-menu');
   autoBackup('move_main_category');
   const temp = categoryTree[index];
   categoryTree[index] = categoryTree[index + direction];
@@ -7792,6 +7960,7 @@ function moveMainCat(index, direction) {
   saveCategories();
   renderManageMainList();
   renderSidebar();
+  scrollManageCategoryItemIntoView('manageMainList',`[data-main-index="${index+direction}"]`,{highlight:true,keepMoreMenuOpen});
 }
 
 function moveSubCat(index, direction) {
@@ -7800,6 +7969,8 @@ function moveSubCat(index, direction) {
   if (direction === -1 && index === 0) return;
   if (direction === 1 && index === subs.length - 1) return;
 
+  const row=document.querySelector(`#manageSubList .manage-item[data-sub-index="${index}"]`);
+  const keepMoreMenuOpen=!!row?.classList.contains('show-more-menu');
   autoBackup('move_sub_category');
   const temp = subs[index];
   subs[index] = subs[index + direction];
@@ -7808,6 +7979,7 @@ function moveSubCat(index, direction) {
   saveCategories();
   renderManageSubList(editingCategoryMain);
   renderSidebar();
+  scrollManageCategoryItemIntoView('manageSubList',`[data-sub-index="${index+direction}"]`,{highlight:true,keepMoreMenuOpen});
 }
 
 function addMainCategory() {
